@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{PROJECT_NAME}} - Architecture Report</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.min.js"></script>
+    <style>
+        :root {
+            /* Dark Theme Colors */
+            --bg-primary: #0a0e17;
+            --bg-secondary: rgba(15, 23, 42, 0.8);
+            --bg-tertiary: rgba(30, 41, 59, 0.6);
+            --bg-card: rgba(15, 23, 42, 0.95);
+
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+
+            --border-color: rgba(71, 85, 105, 0.5);
+            --border-glow: rgba(129, 140, 248, 0.3);
+
+            /* Accent Colors */
+            --accent-primary: #818cf8;
+            --accent-secondary: #a78bfa;
+            --accent-pink: #f472b6;
+            --accent-cyan: #22d3ee;
+            --accent-green: #4ade80;
+
+            /* Component Colors */
+            --color-controller: #fb7185;
+            --color-service: #fb923c;
+            --color-entity: #4ade80;
+            --color-port: #fbbf24;
+            --color-adapter: #a78bfa;
+            --color-infrastructure: #22d3ee;
+            --color-feature: #f472b6;
+            /* v3.1 신규 */
+            --color-publisher: #2dd4bf;
+            --color-consumer: #34d399;
+            --color-cache: #c4b5fd;
+            --color-s2s: #bef264;
+
+            /* Shadows */
+            --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+            --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+            --shadow-glow: 0 0 20px rgba(129, 140, 248, 0.2);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            background-image:
+                radial-gradient(ellipse at top, rgba(99, 102, 241, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at bottom right, rgba(236, 72, 153, 0.05) 0%, transparent 50%);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* ==================== HEADER ==================== */
+        header {
+            background: var(--bg-secondary);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 16px 24px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            flex-wrap: wrap;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-title {
+            font-size: 20px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-primary), var(--accent-pink));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-right: auto;
+        }
+
+        .legend {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            background: var(--bg-tertiary);
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            transition: all 0.2s ease;
+        }
+
+        .legend-item:hover {
+            border-color: var(--accent-primary);
+            transform: translateY(-1px);
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            box-shadow: 0 0 8px currentColor;
+        }
+
+        .legend-dot.controller { background: var(--color-controller); color: var(--color-controller); }
+        .legend-dot.service { background: var(--color-service); color: var(--color-service); }
+        .legend-dot.entity { background: var(--color-entity); color: var(--color-entity); }
+        .legend-dot.port { background: var(--color-port); color: var(--color-port); }
+        .legend-dot.adapter { background: var(--color-adapter); color: var(--color-adapter); }
+        .legend-dot.infrastructure { background: var(--color-infrastructure); color: var(--color-infrastructure); }
+        .legend-dot.publisher { background: var(--color-publisher); color: var(--color-publisher); }
+        .legend-dot.consumer { background: var(--color-consumer); color: var(--color-consumer); }
+        .legend-dot.cache { background: var(--color-cache); color: var(--color-cache); }
+        .legend-dot.s2s { background: var(--color-s2s); color: var(--color-s2s); }
+
+        /* ==================== MAIN LAYOUT ==================== */
+        main { display: flex; height: calc(100vh - 65px); }
+
+        /* ==================== NAVIGATION ==================== */
+        nav {
+            width: 280px;
+            background: var(--bg-secondary);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 20px 16px;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 12px 16px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: inherit;
+            margin-bottom: 16px;
+            transition: all 0.2s ease;
+        }
+
+        .search-box::placeholder { color: var(--text-muted); }
+        .search-box:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.15), var(--shadow-glow);
+        }
+
+        .nav-section { margin-bottom: 8px; }
+
+        .nav-item {
+            padding: 12px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border: 1px solid transparent;
+        }
+
+        .nav-item:hover {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border-color: var(--border-color);
+        }
+
+        .nav-item.active {
+            background: linear-gradient(135deg, rgba(129, 140, 248, 0.15), rgba(167, 139, 250, 0.1));
+            color: var(--accent-primary);
+            border-color: rgba(129, 140, 248, 0.3);
+            font-weight: 600;
+        }
+
+        .nav-item .icon { font-size: 18px; width: 24px; text-align: center; }
+
+        .nav-group { margin-top: 4px; }
+
+        .nav-group-header {
+            padding: 12px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-group-header:hover { background: var(--bg-tertiary); }
+        .nav-group-header .left { display: flex; align-items: center; gap: 12px; }
+        .nav-group-header .chevron { font-size: 10px; transition: transform 0.2s ease; color: var(--text-muted); }
+        .nav-group.expanded .chevron { transform: rotate(90deg); }
+        .nav-group-items { display: none; padding: 4px 0 4px 20px; }
+        .nav-group.expanded .nav-group-items { display: block; }
+
+        .nav-subitem {
+            padding: 10px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            border-left: 2px solid transparent;
+            margin: 2px 0;
+        }
+
+        .nav-subitem:hover {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border-left-color: var(--accent-primary);
+        }
+
+        .nav-subitem.active {
+            color: var(--accent-pink);
+            border-left-color: var(--accent-pink);
+            background: rgba(244, 114, 182, 0.1);
+            font-weight: 500;
+        }
+
+        /* ==================== GRAPH CONTAINER ==================== */
+        .graph-container {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+            background: var(--bg-primary);
+            background-image: radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.03) 0%, transparent 50%);
+        }
+
+        #graph { width: 100%; height: 100%; }
+
+        .graph-controls {
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        .graph-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: var(--bg-card);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .graph-btn:hover {
+            background: var(--bg-tertiary);
+            border-color: var(--accent-primary);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-md), var(--shadow-glow);
+        }
+
+        /* ==================== DETAIL PANEL ==================== */
+        aside {
+            width: 420px;
+            background: var(--bg-secondary);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 24px;
+            border-left: 1px solid var(--border-color);
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        aside h2 { font-size: 22px; font-weight: 700; margin-bottom: 12px; line-height: 1.3; color: var(--text-primary); }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 20px;
+        }
+
+        .badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+        .badge.controller { background: rgba(251, 113, 133, 0.15); color: var(--color-controller); border: 1px solid rgba(251, 113, 133, 0.3); }
+        .badge.service { background: rgba(251, 146, 60, 0.15); color: var(--color-service); border: 1px solid rgba(251, 146, 60, 0.3); }
+        .badge.entity { background: rgba(74, 222, 128, 0.15); color: var(--color-entity); border: 1px solid rgba(74, 222, 128, 0.3); }
+        .badge.port { background: rgba(251, 191, 36, 0.15); color: var(--color-port); border: 1px solid rgba(251, 191, 36, 0.3); }
+        .badge.adapter { background: rgba(167, 139, 250, 0.15); color: var(--color-adapter); border: 1px solid rgba(167, 139, 250, 0.3); }
+        .badge.infrastructure { background: rgba(34, 211, 238, 0.15); color: var(--color-infrastructure); border: 1px solid rgba(34, 211, 238, 0.3); }
+        .badge.feature { background: rgba(244, 114, 182, 0.15); color: var(--color-feature); border: 1px solid rgba(244, 114, 182, 0.3); }
+        .badge.module { background: rgba(129, 140, 248, 0.15); color: var(--accent-primary); border: 1px solid rgba(129, 140, 248, 0.3); }
+        .badge.publisher { background: rgba(45, 212, 191, 0.15); color: var(--color-publisher); border: 1px solid rgba(45, 212, 191, 0.3); }
+        .badge.consumer { background: rgba(52, 211, 153, 0.15); color: var(--color-consumer); border: 1px solid rgba(52, 211, 153, 0.3); }
+        .badge.cache { background: rgba(196, 181, 253, 0.15); color: var(--color-cache); border: 1px solid rgba(196, 181, 253, 0.3); }
+        .badge.s2s { background: rgba(190, 242, 100, 0.15); color: var(--color-s2s); border: 1px solid rgba(190, 242, 100, 0.3); }
+
+        .detail-section { margin-bottom: 24px; }
+        .detail-section h3 {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .detail-section h3::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: linear-gradient(180deg, var(--accent-primary), var(--accent-secondary));
+            border-radius: 2px;
+        }
+        .detail-section p { font-size: 14px; line-height: 1.7; color: var(--text-primary); }
+
+        .connections-group { margin-bottom: 16px; }
+        .connections-label { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .connection-list { list-style: none; }
+        .connection-item {
+            padding: 10px 14px;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            margin-bottom: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text-secondary);
+            border: 1px solid transparent;
+        }
+        .connection-item:hover {
+            background: var(--bg-tertiary);
+            color: var(--accent-primary);
+            border-color: rgba(129, 140, 248, 0.3);
+            transform: translateX(4px);
+        }
+        .connection-item .arrow { font-size: 14px; color: var(--text-muted); }
+
+        .collapsible { margin-top: 8px; }
+        .collapsible-header {
+            padding: 14px 16px;
+            background: var(--bg-primary);
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            border: 1px solid var(--border-color);
+        }
+        .collapsible-header:hover { border-color: var(--accent-primary); color: var(--text-primary); }
+        .collapsible-header.expanded { border-color: var(--accent-primary); border-bottom-left-radius: 0; border-bottom-right-radius: 0; color: var(--accent-primary); }
+        .collapsible-content { display: none; padding: 16px; background: var(--bg-primary); border: 1px solid var(--border-color); border-top: none; border-radius: 0 0 10px 10px; }
+        .collapsible-content.show { display: block; }
+
+        .fields-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .fields-table th { text-align: left; padding: 10px 12px; background: var(--bg-tertiary); color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
+        .fields-table th:first-child { border-radius: 8px 0 0 0; }
+        .fields-table th:last-child { border-radius: 0 8px 0 0; }
+        .fields-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); }
+        .fields-table tr:last-child td { border-bottom: none; }
+        .fields-table .field-name { font-family: 'JetBrains Mono', monospace; color: var(--accent-cyan); font-weight: 500; }
+        .fields-table .field-type { font-family: 'JetBrains Mono', monospace; color: var(--accent-secondary); font-size: 11px; }
+        .fields-table .field-desc { color: var(--text-secondary); }
+
+        .http-method { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; font-family: 'JetBrains Mono', monospace; text-transform: uppercase; }
+        .http-get { background: rgba(74, 222, 128, 0.2); color: #4ade80; }
+        .http-post { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+        .http-put { background: rgba(96, 165, 250, 0.2); color: #60a5fa; }
+        .http-patch { background: rgba(167, 139, 250, 0.2); color: #a78bfa; }
+        .http-delete { background: rgba(251, 113, 133, 0.2); color: #fb7185; }
+
+        .method-item { background: var(--bg-tertiary); border-radius: 10px; padding: 14px; margin-bottom: 10px; border: 1px solid var(--border-color); }
+        .method-name { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: var(--accent-cyan); margin-bottom: 6px; }
+        .method-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+
+        .tech-list { list-style: none; }
+        .tech-item { padding: 8px 12px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 4px; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--text-secondary); }
+
+        .file-link { display: inline-flex; align-items: center; gap: 8px; color: var(--accent-cyan); text-decoration: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 10px 14px; background: var(--bg-primary); border-radius: 8px; border: 1px solid var(--border-color); transition: all 0.2s ease; }
+        .file-link:hover { border-color: var(--accent-cyan); background: rgba(34, 211, 238, 0.1); }
+
+        .placeholder { color: var(--text-muted); font-style: italic; text-align: center; padding: 60px 20px; font-size: 14px; }
+
+        .overview-panel h2 { margin-bottom: 20px; }
+        .overview-description { font-size: 15px; line-height: 1.8; color: var(--text-primary); margin-bottom: 28px; padding: 20px; background: linear-gradient(135deg, rgba(129, 140, 248, 0.1), rgba(167, 139, 250, 0.05)); border-radius: 14px; border-left: 4px solid var(--accent-primary); }
+
+        .key-component { background: var(--bg-primary); border-radius: 12px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--border-color); transition: all 0.2s ease; cursor: pointer; }
+        .key-component:hover { border-color: var(--accent-primary); transform: translateX(4px); box-shadow: var(--shadow-sm); }
+        .key-component h4 { color: var(--text-primary); font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+        .key-component p { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+
+        .tech-stack { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .tech-tag { background: var(--bg-tertiary); color: var(--text-primary); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; border: 1px solid var(--border-color); transition: all 0.2s ease; }
+        .tech-tag:hover { border-color: var(--accent-primary); transform: translateY(-1px); }
+
+        .data-flow-box { background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(6, 182, 212, 0.05)); border-radius: 12px; padding: 18px; margin-top: 20px; border: 1px solid rgba(34, 211, 238, 0.3); }
+        .data-flow-box h4 { color: var(--accent-cyan); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+        .data-flow-box p { color: var(--text-primary); font-size: 13px; line-height: 1.6; font-family: 'JetBrains Mono', monospace; }
+
+        .feature-list-item { background: var(--bg-primary); border-radius: 12px; padding: 18px; margin-bottom: 12px; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.25s ease; }
+        .feature-list-item:hover { border-color: var(--accent-pink); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(244, 114, 182, 0.15); }
+        .feature-list-item.active { border-color: var(--accent-pink); background: linear-gradient(135deg, rgba(244, 114, 182, 0.1), rgba(236, 72, 153, 0.05)); }
+        .feature-list-item h4 { color: var(--accent-pink); font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+        .feature-list-item .summary { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+
+        .feature-detail h3 { color: var(--accent-pink); font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+        .feature-detail > p { color: var(--text-primary); font-size: 14px; line-height: 1.7; margin-bottom: 24px; padding: 16px; background: var(--bg-primary); border-radius: 12px; border-left: 4px solid var(--accent-pink); }
+
+        .flow-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .flow-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+        .flow-title::before { content: ''; width: 3px; height: 14px; background: linear-gradient(180deg, var(--accent-pink), var(--accent-secondary)); border-radius: 2px; }
+
+        .flow-steps { position: relative; }
+        .flow-step { display: flex; align-items: flex-start; margin-bottom: 16px; position: relative; padding-left: 52px; }
+        .flow-step::before { content: ''; position: absolute; left: 18px; top: 44px; width: 2px; height: calc(100% + 8px); background: linear-gradient(180deg, var(--accent-pink), transparent); }
+        .flow-step:last-child::before { display: none; }
+        .step-number { position: absolute; left: 0; width: 36px; height: 36px; background: linear-gradient(135deg, var(--accent-pink), #f472b6); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: white; box-shadow: 0 4px 12px rgba(244, 114, 182, 0.4); }
+        .step-content { flex: 1; background: var(--bg-primary); border-radius: 12px; padding: 16px; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s ease; }
+        .step-content:hover { border-color: var(--accent-primary); transform: translateX(4px); }
+        .step-content .component-name { color: var(--text-primary); font-weight: 600; font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+        .step-content .action { color: var(--accent-cyan); font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+        .step-content .detail { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+
+        .back-btn { margin-top: 20px; padding: 12px 20px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 10px; color: var(--text-primary); cursor: pointer; font-size: 13px; font-weight: 500; font-family: inherit; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 8px; }
+        .back-btn:hover { background: var(--bg-primary); border-color: var(--accent-primary); }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-primary); }
+        ::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--border-color); }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-title">{{PROJECT_NAME}}</div>
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot controller"></div>Controller</div>
+            <div class="legend-item"><div class="legend-dot service"></div>Service</div>
+            <div class="legend-item"><div class="legend-dot entity"></div>Entity</div>
+            <div class="legend-item"><div class="legend-dot port"></div>Port</div>
+            <div class="legend-item"><div class="legend-dot adapter"></div>Adapter</div>
+            <div class="legend-item"><div class="legend-dot infrastructure"></div>Infrastructure</div>
+            <div class="legend-item"><div class="legend-dot publisher"></div>Publisher</div>
+            <div class="legend-item"><div class="legend-dot consumer"></div>Consumer</div>
+            <div class="legend-item"><div class="legend-dot cache"></div>Cache</div>
+            <div class="legend-item"><div class="legend-dot s2s"></div>S2S</div>
+        </div>
+    </header>
+
+    <main>
+        <nav>
+            <input type="text" class="search-box" placeholder="🔍 Search components..." id="search">
+            <div class="nav-section">
+                <div class="nav-item active" data-section="overview">
+                    <span class="icon">📋</span> Overview
+                </div>
+            </div>
+            <div class="nav-group expanded" id="features-group">
+                <div class="nav-group-header">
+                    <span class="left"><span class="icon">⚡</span> Features</span>
+                    <span class="chevron">▶</span>
+                </div>
+                <div class="nav-group-items" id="feature-nav-items"></div>
+            </div>
+            <div class="nav-group expanded" id="components-group">
+                <div class="nav-group-header">
+                    <span class="left"><span class="icon">🧩</span> Components</span>
+                    <span class="chevron">▶</span>
+                </div>
+                <div class="nav-group-items">
+                    <div class="nav-subitem" data-section="domains">🟢 Domains</div>
+                    <div class="nav-subitem" data-section="api-endpoints">🔴 API Endpoints</div>
+                    <div class="nav-subitem" data-section="queue">🔵 Queue</div>
+                    <div class="nav-subitem" data-section="cache">💜 Cache</div>
+                    <div class="nav-subitem" data-section="s2s">🟡 Server-to-Server</div>
+                    <div class="nav-subitem" data-section="infrastructure">🟣 Infrastructure</div>
+                </div>
+            </div>
+        </nav>
+
+        <div class="graph-container">
+            <div id="graph"></div>
+            <div class="graph-controls">
+                <button class="graph-btn" id="zoom-in" title="Zoom In">+</button>
+                <button class="graph-btn" id="zoom-out" title="Zoom Out">−</button>
+                <button class="graph-btn" id="fit-graph" title="Fit">⊡</button>
+                <button class="graph-btn" id="reset-view" title="Reset">↺</button>
+            </div>
+        </div>
+
+        <aside id="detail-panel">
+            <p class="placeholder">Select a node to view details</p>
+        </aside>
+    </main>
+
+    <script>
+        const graphData = {{GRAPH_DATA}};
+        const projectOverview = {{PROJECT_OVERVIEW}};
+        const featuresData = {{FEATURES_DATA}};
+
+        const cytoscapeStyles = [
+            { selector: 'node', style: { 'label': 'data(label)', 'text-valign': 'center', 'text-halign': 'center', 'font-size': '12px', 'font-weight': '600', 'font-family': 'Inter, sans-serif', 'color': '#ffffff', 'text-outline-width': 2, 'text-outline-color': '#0a0e17', 'text-outline-opacity': 0.8, 'width': 120, 'height': 44, 'shape': 'round-rectangle', 'border-width': 2, 'border-color': 'rgba(255,255,255,0.2)', 'text-wrap': 'wrap', 'text-max-width': '110px', 'transition-property': 'opacity, border-width, border-color', 'transition-duration': '0.3s' } },
+            { selector: 'node[type="controller"]', style: { 'background-color': '#fb7185', 'border-color': 'rgba(251, 113, 133, 0.5)' } },
+            { selector: 'node[type="service"]', style: { 'background-color': '#fb923c', 'border-color': 'rgba(251, 146, 60, 0.5)' } },
+            { selector: 'node[type="entity"]', style: { 'background-color': '#4ade80', 'border-color': 'rgba(74, 222, 128, 0.5)' } },
+            { selector: 'node[type="port"]', style: { 'background-color': '#fbbf24', 'border-color': 'rgba(251, 191, 36, 0.5)', 'color': '#1f2937', 'text-outline-color': '#fef3c7' } },
+            { selector: 'node[type="adapter"]', style: { 'background-color': '#a78bfa', 'border-color': 'rgba(167, 139, 250, 0.5)' } },
+            { selector: 'node[type="infrastructure"]', style: { 'background-color': '#22d3ee', 'border-color': 'rgba(34, 211, 238, 0.5)' } },
+            { selector: 'node[type="module"]', style: { 'background-color': '#818cf8', 'border-color': 'rgba(129, 140, 248, 0.5)', 'width': 140, 'height': 50, 'font-size': '13px', 'font-weight': '700' } },
+            { selector: 'node[type="publisher"]', style: { 'background-color': '#2dd4bf', 'border-color': 'rgba(45, 212, 191, 0.5)' } },
+            { selector: 'node[type="consumer"]', style: { 'background-color': '#34d399', 'border-color': 'rgba(52, 211, 153, 0.5)' } },
+            { selector: 'node[type="cache"]', style: { 'background-color': '#c4b5fd', 'border-color': 'rgba(196, 181, 253, 0.5)', 'color': '#1f2937', 'text-outline-color': '#ede9fe' } },
+            { selector: 'node[type="s2s"]', style: { 'background-color': '#bef264', 'border-color': 'rgba(190, 242, 100, 0.5)', 'color': '#1f2937', 'text-outline-color': '#ecfccb' } },
+            { selector: 'edge', style: { 'width': 2, 'line-color': '#475569', 'target-arrow-color': '#64748b', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'label': 'data(label)', 'font-size': '10px', 'font-weight': '500', 'font-family': 'Inter, sans-serif', 'color': '#94a3b8', 'text-rotation': 'autorotate', 'text-background-color': '#0a0e17', 'text-background-opacity': 0.9, 'text-background-padding': '4px', 'transition-property': 'opacity, line-color, width', 'transition-duration': '0.3s' } },
+            { selector: 'node:selected', style: { 'border-width': 4, 'border-color': '#f472b6' } },
+            { selector: 'node.highlighted', style: { 'border-width': 4, 'border-color': '#f472b6', 'opacity': 1, 'z-index': 999 } },
+            { selector: 'node.faded', style: { 'opacity': 0.15 } },
+            { selector: 'edge.highlighted', style: { 'line-color': '#f472b6', 'target-arrow-color': '#f472b6', 'width': 3, 'opacity': 1, 'z-index': 999 } },
+            { selector: 'edge.faded', style: { 'opacity': 0.1 } },
+            { selector: 'node.hover-highlight', style: { 'border-width': 3, 'border-color': '#818cf8' } },
+            { selector: 'edge.hover-highlight', style: { 'line-color': '#818cf8', 'target-arrow-color': '#818cf8', 'width': 3 } }
+        ];
+
+        const cy = cytoscape({
+            container: document.getElementById('graph'),
+            elements: graphData,
+            style: cytoscapeStyles,
+            layout: { name: 'dagre', rankDir: 'TB', nodeSep: 50, rankSep: 70, edgeSep: 30, ranker: 'tight-tree', padding: 40, animate: false },
+            wheelSensitivity: 0.3, minZoom: 0.2, maxZoom: 3
+        });
+
+        let currentSection = 'overview';
+        let currentFeature = null;
+
+        cy.on('tap', 'node', function(evt) { showNodeDetail(evt.target.data()); });
+        cy.on('tap', function(evt) { if (evt.target === cy) resetHighlight(); });
+        cy.on('mouseover', 'node', function(evt) { const node = evt.target; node.addClass('hover-highlight'); node.connectedEdges().addClass('hover-highlight'); node.neighborhood('node').addClass('hover-highlight'); });
+        cy.on('mouseout', 'node', function(evt) { const node = evt.target; node.removeClass('hover-highlight'); node.connectedEdges().removeClass('hover-highlight'); node.neighborhood('node').removeClass('hover-highlight'); });
+
+        document.getElementById('zoom-in').addEventListener('click', () => { cy.zoom({ level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); });
+        document.getElementById('zoom-out').addEventListener('click', () => { cy.zoom({ level: cy.zoom() / 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); });
+        document.getElementById('fit-graph').addEventListener('click', () => { cy.fit(50); });
+        document.getElementById('reset-view').addEventListener('click', () => { resetHighlight(); runLayout('dagre'); });
+
+        function showNodeDetail(data) {
+            const panel = document.getElementById('detail-panel');
+            const meta = data.metadata || {};
+            let html = `<h2>${data.label}</h2><span class="badge ${data.type}">${data.type}</span>`;
+            if (meta.what) html += `<div class="detail-section"><h3>What</h3><p>${meta.what}</p></div>`;
+            if (meta.why) html += `<div class="detail-section"><h3>Why</h3><p>${meta.why}</p></div>`;
+            if (meta.fields && Array.isArray(meta.fields) && meta.fields.length > 0) {
+                const isDetailed = meta.fields[0] && typeof meta.fields[0] === 'object';
+                if (isDetailed) {
+                    html += `<div class="detail-section"><h3>Fields</h3><table class="fields-table"><thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead><tbody>${meta.fields.map(f => `<tr><td class="field-name">${f.name}</td><td class="field-type">${f.type || '-'}</td><td class="field-desc">${f.description || '-'}</td></tr>`).join('')}</tbody></table></div>`;
+                } else {
+                    html += `<div class="detail-section"><h3>Fields</h3><ul class="tech-list">${meta.fields.map(f => `<li class="tech-item">${f}</li>`).join('')}</ul></div>`;
+                }
+            }
+            if (meta.endpoints && Array.isArray(meta.endpoints) && meta.endpoints.length > 0) {
+                html += `<div class="detail-section"><h3>API Endpoints</h3><table class="fields-table"><thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead><tbody>${meta.endpoints.map(e => `<tr><td><span class="http-method http-${(e.method || 'GET').toLowerCase()}">${e.method || 'GET'}</span></td><td class="field-name">${e.path || '-'}</td><td class="field-desc">${e.description || e.name || '-'}</td></tr>`).join('')}</tbody></table></div>`;
+                const detailed = meta.endpoints.filter(e => e.request || e.response);
+                if (detailed.length > 0) html += `<div class="detail-section"><h3>Request/Response Details</h3>${detailed.map(e => `<div class="method-item"><div class="method-name">${e.method} ${e.path}</div>${e.request ? `<div class="method-desc"><strong>Request:</strong> ${e.request}</div>` : ''}${e.response ? `<div class="method-desc"><strong>Response:</strong> ${e.response}</div>` : ''}</div>`).join('')}</div>`;
+            }
+            if (meta.methods && Array.isArray(meta.methods) && meta.methods.length > 0) {
+                const isDetailed = meta.methods[0] && typeof meta.methods[0] === 'object';
+                if (isDetailed) {
+                    html += `<div class="detail-section"><h3>Methods</h3>${meta.methods.map(m => `<div class="method-item"><div class="method-name">${m.name}</div><div class="method-desc">${m.description || ''}</div></div>`).join('')}</div>`;
+                } else {
+                    html += `<div class="detail-section"><h3>Methods</h3><ul class="tech-list">${meta.methods.map(m => `<li class="tech-item">${m}</li>`).join('')}</ul></div>`;
+                }
+            }
+            const hasUses = meta.uses && meta.uses.length > 0;
+            const hasUsedBy = meta.usedBy && meta.usedBy.length > 0;
+            if (hasUses || hasUsedBy) {
+                html += `<div class="detail-section"><h3>Connections</h3>`;
+                if (hasUsedBy) html += `<div class="connections-group"><div class="connections-label">▼ Used By</div><ul class="connection-list">${meta.usedBy.map(u => `<li class="connection-item" data-node="${toNodeId(u)}"><span class="arrow">←</span> ${u}</li>`).join('')}</ul></div>`;
+                if (hasUses) html += `<div class="connections-group"><div class="connections-label">▲ Uses</div><ul class="connection-list">${meta.uses.map(u => `<li class="connection-item" data-node="${toNodeId(u)}"><span class="arrow">→</span> ${u}</li>`).join('')}</ul></div>`;
+                html += `</div>`;
+            }
+            if (meta.file || meta.dependencies) {
+                html += `<div class="collapsible"><div class="collapsible-header" onclick="toggleCollapsible(this)"><span>▼ Technical Details</span></div><div class="collapsible-content">`;
+                if (meta.file) html += `<div class="detail-section"><h3>File</h3><a class="file-link" href="#">📄 ${meta.file}${meta.line ? ':' + meta.line : ''}</a></div>`;
+                if (meta.dependencies && meta.dependencies.length > 0) html += `<div class="detail-section"><h3>Dependencies</h3><ul class="tech-list">${meta.dependencies.map(d => `<li class="tech-item">${d}</li>`).join('')}</ul></div>`;
+                html += `</div></div>`;
+            }
+            panel.innerHTML = html;
+            panel.querySelectorAll('.connection-item').forEach(item => { item.addEventListener('click', function() { focusOnNode(this.dataset.node); }); });
+        }
+
+        function toggleCollapsible(header) { header.classList.toggle('expanded'); header.nextElementSibling.classList.toggle('show'); }
+        function toNodeId(name) { return name.toLowerCase().replace(/([A-Z])/g, '-$1').replace(/^-/, '').replace(/\s+/g, '-'); }
+
+        function focusOnNode(nodeId) {
+            let node = cy.getElementById(nodeId);
+            if (node.length === 0) {
+                const nodes = cy.nodes().filter(n => { const label = (n.data('label') || '').toLowerCase(); const id = (n.data('id') || '').toLowerCase(); const search = nodeId.toLowerCase().replace(/-/g, ''); return label.replace(/[^a-z0-9]/gi, '').includes(search) || id.replace(/[^a-z0-9]/gi, '').includes(search); });
+                if (nodes.length > 0) node = nodes.first();
+            }
+            if (node.length > 0) {
+                resetHighlight(); cy.nodes().addClass('faded'); cy.edges().addClass('faded');
+                node.removeClass('faded').addClass('highlighted'); node.neighborhood('node').removeClass('faded'); node.connectedEdges().removeClass('faded').addClass('highlighted');
+                cy.animate({ fit: { eles: node.neighborhood().add(node), padding: 80 }, duration: 400 });
+                node.select(); showNodeDetail(node.data());
+            }
+        }
+
+        function showOverviewPanel() {
+            const panel = document.getElementById('detail-panel');
+            const overview = projectOverview;
+            let html = `<div class="overview-panel"><h2>📋 Project Overview</h2><div class="overview-description">${overview.description || 'No description available.'}</div>`;
+            if (overview.keyComponents && overview.keyComponents.length > 0) html += `<div class="detail-section"><h3>Key Components</h3>${overview.keyComponents.map(c => `<div class="key-component"><h4>${c.name}</h4><p>${c.description}</p></div>`).join('')}</div>`;
+            if (overview.techStack && overview.techStack.length > 0) html += `<div class="detail-section"><h3>Tech Stack</h3><div class="tech-stack">${overview.techStack.map(t => `<span class="tech-tag">${t}</span>`).join('')}</div></div>`;
+            if (overview.dataFlowSummary) html += `<div class="data-flow-box"><h4>📊 Data Flow</h4><p>${overview.dataFlowSummary}</p></div>`;
+            html += `</div>`;
+            panel.innerHTML = html;
+        }
+
+        function showFeaturesPanel() {
+            const panel = document.getElementById('detail-panel');
+            const features = featuresData || [];
+            if (features.length === 0) { panel.innerHTML = `<p class="placeholder">No features defined</p>`; return; }
+            let html = `<div class="features-panel"><h2>⚡ Features</h2><p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 20px;">기능을 선택하면 관련 컴포넌트가 그래프에서 하이라이트됩니다.</p><div class="feature-list">${features.map((f, i) => `<div class="feature-list-item" data-feature-index="${i}"><h4>${f.name}</h4><p class="summary">${f.summary || f.description}</p></div>`).join('')}</div></div>`;
+            panel.innerHTML = html;
+            panel.querySelectorAll('.feature-list-item').forEach(item => { item.addEventListener('click', function() { const index = parseInt(this.dataset.featureIndex); selectFeature(features[index]); panel.querySelectorAll('.feature-list-item').forEach(i => i.classList.remove('active')); this.classList.add('active'); }); });
+        }
+
+        function selectFeature(feature) { currentFeature = feature; highlightFeatureNodes(feature.relatedNodes || [], feature.flow || []); showFeatureDetail(feature); }
+
+        function showFeatureDetail(feature) {
+            const panel = document.getElementById('detail-panel');
+            let html = `<div class="feature-detail"><h3>${feature.name}</h3><p>${feature.description}</p>`;
+            if (feature.flow && feature.flow.length > 0) html += `<div class="flow-header"><div class="flow-title">Flow Steps</div></div><div class="flow-steps">${feature.flow.map(s => `<div class="flow-step" data-node-id="${s.nodeId || toNodeId(s.component)}"><div class="step-number">${s.step}</div><div class="step-content" onclick="focusOnNode('${s.nodeId || toNodeId(s.component)}')"><div class="component-name">${s.component}</div><div class="action">${s.action}</div>${s.detail ? `<div class="detail">${s.detail}</div>` : ''}</div></div>`).join('')}</div>`;
+            html += `<button class="back-btn" onclick="showFeaturesPanel(); resetHighlight();">← Back to Features</button></div>`;
+            panel.innerHTML = html;
+        }
+
+        function highlightFeatureNodes(nodeIds, flow = []) {
+            cy.nodes().removeClass('highlighted faded'); cy.edges().removeClass('highlighted faded');
+            const allNodeIds = new Set(nodeIds);
+            flow.forEach(step => { if (step.nodeId) allNodeIds.add(step.nodeId); else allNodeIds.add(toNodeId(step.component)); });
+            if (allNodeIds.size === 0) return;
+            cy.nodes().addClass('faded'); cy.edges().addClass('faded');
+            const highlightedNodes = [];
+            allNodeIds.forEach(id => {
+                let node = cy.getElementById(id);
+                if (node.length === 0) { const nodes = cy.nodes().filter(n => { const label = (n.data('label') || '').toLowerCase(); const nodeId = (n.data('id') || '').toLowerCase(); const search = id.toLowerCase().replace(/-/g, ''); return label.replace(/[^a-z0-9]/gi, '').includes(search) || nodeId.replace(/[^a-z0-9]/gi, '').includes(search); }); if (nodes.length > 0) node = nodes.first(); }
+                if (node.length > 0) { node.removeClass('faded').addClass('highlighted'); highlightedNodes.push(node); }
+            });
+            cy.edges().forEach(edge => { if (edge.source().hasClass('highlighted') && edge.target().hasClass('highlighted')) edge.removeClass('faded').addClass('highlighted'); });
+            if (highlightedNodes.length > 0) cy.animate({ fit: { eles: cy.collection(highlightedNodes), padding: 60 }, duration: 400 });
+        }
+
+        function resetHighlight() { cy.nodes().removeClass('highlighted faded hover-highlight'); cy.edges().removeClass('highlighted faded hover-highlight'); currentFeature = null; }
+
+        function populateFeatureNavItems() {
+            const container = document.getElementById('feature-nav-items');
+            const features = featuresData || [];
+            container.innerHTML = features.map((f, i) => `<div class="nav-subitem" data-feature-index="${i}">${f.name}</div>`).join('');
+            container.querySelectorAll('.nav-subitem').forEach(item => { item.addEventListener('click', function(e) { e.stopPropagation(); const index = parseInt(this.dataset.featureIndex); selectFeatureFromNav(featuresData[index]); document.querySelectorAll('.nav-subitem').forEach(s => s.classList.remove('active')); this.classList.add('active'); document.querySelector('.nav-item.active')?.classList.remove('active'); }); });
+        }
+
+        function selectFeatureFromNav(feature) { currentSection = 'features'; selectFeature(feature); }
+
+        document.querySelectorAll('.nav-item').forEach(item => { item.addEventListener('click', function() { document.querySelector('.nav-item.active')?.classList.remove('active'); document.querySelectorAll('.nav-subitem').forEach(s => s.classList.remove('active')); this.classList.add('active'); currentSection = this.dataset.section; filterBySection(currentSection); }); });
+        document.querySelectorAll('.nav-group-header').forEach(header => { header.addEventListener('click', function() { this.parentElement.classList.toggle('expanded'); }); });
+        document.querySelectorAll('#components-group .nav-subitem[data-section]').forEach(item => { item.addEventListener('click', function(e) { e.stopPropagation(); const section = this.dataset.section; document.querySelector('.nav-item.active')?.classList.remove('active'); document.querySelectorAll('.nav-subitem').forEach(s => s.classList.remove('active')); this.classList.add('active'); filterBySection(section); }); });
+
+        function filterBySection(section) {
+            resetHighlight();
+            if (section === 'overview') showOverviewPanel();
+            else if (section === 'features') showFeaturesPanel();
+            else if (section === 'domains') { highlightByTypes(['entity']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click an entity to see details</p>'; }
+            else if (section === 'api-endpoints') { highlightByTypes(['controller']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click a controller to see endpoint details</p>'; }
+            else if (section === 'queue') { highlightByTypes(['publisher', 'consumer']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click a publisher/consumer to see Kafka configuration</p>'; }
+            else if (section === 'cache') { highlightByTypes(['cache']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click a cache component to see Redis/Caffeine details</p>'; }
+            else if (section === 's2s') { highlightByTypes(['s2s']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click a S2S component to see API details</p>'; }
+            else if (section === 'infrastructure') { highlightByTypes(['adapter', 'infrastructure', 'port']); document.getElementById('detail-panel').innerHTML = '<p class="placeholder">Click an infrastructure component to see details</p>'; }
+        }
+
+        function highlightByTypes(types) {
+            cy.nodes().addClass('faded'); cy.edges().addClass('faded');
+            types.forEach(type => { cy.nodes(`[type="${type}"]`).removeClass('faded').addClass('highlighted'); });
+            cy.edges().forEach(edge => { if (edge.source().hasClass('highlighted') && edge.target().hasClass('highlighted')) edge.removeClass('faded').addClass('highlighted'); });
+        }
+
+        function runLayout(name, options = {}) {
+            const layoutOptions = { name: name, animate: true, animationDuration: 400, padding: 40, fit: true };
+            if (name === 'dagre') Object.assign(layoutOptions, { rankDir: options.rankDir || 'TB', nodeSep: 50, rankSep: 70, edgeSep: 30, ranker: 'tight-tree' });
+            else if (name === 'grid') Object.assign(layoutOptions, { rows: Math.ceil(Math.sqrt(cy.nodes().length)), condense: true, avoidOverlapPadding: 20 });
+            cy.layout(layoutOptions).run();
+        }
+
+        document.getElementById('search').addEventListener('input', function(e) {
+            const query = e.target.value.toLowerCase().trim();
+            if (query === '') { resetHighlight(); return; }
+            cy.nodes().addClass('faded'); cy.edges().addClass('faded');
+            cy.nodes().forEach(node => { const label = (node.data('label') || '').toLowerCase(); const meta = node.data('metadata') || {}; const what = (meta.what || '').toLowerCase(); const type = (node.data('type') || '').toLowerCase(); if (label.includes(query) || what.includes(query) || type.includes(query)) node.removeClass('faded').addClass('highlighted'); });
+            cy.edges().forEach(edge => { if (edge.source().hasClass('highlighted') && edge.target().hasClass('highlighted')) edge.removeClass('faded').addClass('highlighted'); });
+        });
+
+        populateFeatureNavItems();
+        showOverviewPanel();
+        setTimeout(() => { cy.fit(50); }, 100);
+    </script>
+</body>
+</html>
